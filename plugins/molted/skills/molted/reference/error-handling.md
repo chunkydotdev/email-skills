@@ -9,7 +9,7 @@ Regenerate with: node scripts/sync-molted-skill.mjs
 | HTTP Code | Meaning |
 |-----------|---------|
 | 200 | Success (check `status` field — may be `blocked`) |
-| 400 | Validation error (missing/invalid fields) |
+| 400 | Validation error (missing/invalid fields), or `invalid_path_segment`: an id in the URL path is empty, `.`, `..` or longer than 512 characters. Send the real id |
 | 401 | Invalid or missing API key, or `key_creator_not_member` (the person who created the key has left the workspace) |
 | 403 | Insufficient scope or tenant mismatch |
 | 403 | Also `role_required`, when your key's creator's [workspace role](#workspace-roles) is too low for the action. Don't retry; show `message` and `how_to_fix` to a person |

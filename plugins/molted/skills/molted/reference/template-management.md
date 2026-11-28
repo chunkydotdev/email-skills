@@ -72,6 +72,8 @@ POST /v1/templates/:id/publish
 { "requestedBy": "agent-outbound-sdr" }
 ```
 
+`requestedBy` is ignored: the approval records who asked from your credentials (`user:<id>` or `key:<id>`). The body can be `{}`.
+
 ### Approve or Reject
 
 ```
@@ -89,7 +91,7 @@ Reviewing a template approval is a human decision: a signed-in person in the por
 
 ### Test Render
 
-Preview a template with sample data without sending. Accepts either the template UUID or its slug:
+Preview a template with sample data without sending. Accepts either the template UUID or its slug. A render is capped at 500 KB of html, 500 KB of text and 1 KB of subject; past a cap the render fails, and a send through the template is blocked with `template_render_failed`:
 
 ```
 POST /v1/templates/:idOrSlug/render

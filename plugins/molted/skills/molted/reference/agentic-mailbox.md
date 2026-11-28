@@ -259,7 +259,7 @@ Every message (and every `envelopedMessages[].metadata`) carries `platformLabel`
 
 ### Get Raw MIME
 
-Retrieve the raw provider response for an inbound message as stored at ingest time (e.g. the full Resend API response JSON, not RFC 2822 MIME). Useful for compliance, forensics, or custom parsing.
+Retrieve the raw provider response for an inbound message as stored at ingest time (e.g. the full Resend API response JSON, not RFC 2822 MIME), with the provider's own download links and their expiry removed; the subject, bodies and headers are untouched, so a link the sender put in the message is still there. Useful for compliance, forensics, or custom parsing.
 
 ```
 GET /v1/agent/messages/:id/raw
@@ -343,7 +343,7 @@ Restore is conditionally gated (#1722): restoring a thread a human rejected (`ov
 
 ### Permanently Delete Thread
 
-Permanently removes a trashed thread and all its messages. This cannot be undone. Only a thread already in the trash can be deleted (`404` otherwise; trash it first with `POST /v1/agent/threads/trash`). Needs `manage` on the thread's mailbox. **CLI:** `molted threads delete <id>`.
+Permanently removes a trashed thread and all its messages, including the received mail's stored copies and classification records and the files that came with it (they stop being downloadable at once and the stored copies are removed by the daily cleanup; a file that a send of yours still uses is kept for that send). This cannot be undone. Only a thread already in the trash can be deleted (`404` otherwise; trash it first with `POST /v1/agent/threads/trash`). Needs `manage` on the thread's mailbox. **CLI:** `molted threads delete <id>`.
 
 ```
 DELETE /v1/agent/threads/:id/permanent
@@ -689,7 +689,7 @@ Lists this tenant's pause/deliverability incidents (rows come straight from the 
 GET /v1/ops/dlq
 ```
 
-Lists jobs that exhausted retries and landed in the dead-letter queue (rows from `audit_events` where `event_type = 'job.dlq.entered'`, capped at 100, most recent first), leaving out entries already retried or discarded. The failure detail lives inside the JSONB `event_json` column (`event_json.failedReason`, plus `originalQueue`, `jobId`, `attemptsMade`), not as a top-level field. Needs a key with access to all mailboxes: a mailbox-scoped key gets 403 `mailbox_scope_denied` (a dead-lettered job can belong to any mailbox).
+Lists jobs that exhausted retries and landed in the dead-letter queue (rows from `audit_events` where `event_type = 'job.dlq.entered'`, capped at 100, most recent first), leaving out entries already retried or discarded. The failure detail lives inside the JSONB `event_json` column (`event_json.failedReason`, plus `originalQueue`, `jobId`, `attemptsMade`), not as a top-level field. An entry carries ids, the original queue, the event kind (`eventType`, `eventName` or `scope`, only when present) and the error text, never a recipient, contact or sender address: addresses and quoted values in the error are redacted, and it is cut at 300 characters. An entry dead-lettered before mid-November 2026 can still carry `recipientEmail`, `contactEmail` or `fromEmail` and an unredacted error, so don't depend on those fields. Needs a key with access to all mailboxes: a mailbox-scoped key gets 403 `mailbox_scope_denied` (a dead-lettered job can belong to any mailbox).
 
 ```
 POST /v1/ops/dlq/:jobId/retry
