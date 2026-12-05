@@ -144,7 +144,7 @@ Extra rules apply on the shared domain (`agent.molted.email` by default), since 
 ```
 GET /v1/agent/mailboxes                       — list mailboxes
 GET /v1/agent/mailboxes/:id                   — get a single mailbox
-PATCH /v1/agent/mailboxes/:id                 - update display name, status, or config; { "isDefault": true } makes it the default; a change to address or catchAll is a human decision
+PATCH /v1/agent/mailboxes/:id                 - update display name (at most 100 characters), status, or config (a partial update at every depth: a key you leave out is kept, a nested object merges, and an explicit `null` clears the key); { "isDefault": true } makes it the default; a change to address or catchAll is a human decision
 POST /v1/agent/mailboxes/:id/clone            — clone a mailbox with its settings (requires admin scope)
 DELETE /v1/agent/mailboxes/:id                - delete a mailbox: archived for 14 days, then gone (requires admin scope)
 POST /v1/agent/mailboxes/:id/restore          - undo a delete inside the 14 days (requires admin scope)

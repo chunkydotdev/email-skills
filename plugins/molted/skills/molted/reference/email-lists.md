@@ -142,7 +142,7 @@ POST /v1/agent/lists/:id/subscribers
 }
 ```
 
-- If the list has `doubleOptIn: true`, subscription status starts as `pending`.
+- If the list has `doubleOptIn: true`, subscription status starts as `pending`. The confirmation email carries a link to `GET /v1/lists/confirm?token=...`, which only opens a page: the person is subscribed (`active`) only when they press **Confirm subscription** (a `POST`), so a mail scanner that opens the link confirms nothing. Put welcome steps on the `list.subscribe.confirmed` journey event, not on `list.subscribe.pending`.
 - If `doubleOptIn: false`, status goes straight to `active`.
 - `source` is optional, defaults to `"api"`. Valid values: `api`, `import`, `form`, `manual`.
 - The address is matched case/whitespace-insensitively, and `+alias`/Gmail-dot variants (e.g. `bob+news@x.com`, `b.o.b@gmail.com`) resolve to the same contact as `bob@x.com` -- whichever of those addresses was seen first. If the contact doesn't exist under any variant, it is auto-created and stored in one canonical form: the bare address (a display name like `Bob <bob@x.com>` is dropped), lowercased and trimmed, with the domain in ASCII (a Unicode or fullwidth domain converted, a trailing dot dropped).

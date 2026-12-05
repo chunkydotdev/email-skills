@@ -87,7 +87,7 @@ Adding a step to an `active` journey returns `400 Cannot modify steps on an acti
 
 | Type | Config Fields | Description |
 |------|--------------|-------------|
-| `send` | `templateId`, `dedupeKeyPrefix`, `payload` | Send an email (policy-evaluated) |
+| `send` | `templateId`, `dedupeKeyPrefix`, `payload` | Send an email (policy-evaluated). `dedupeKeyPrefix` is at most 181 characters (the prefix plus the run and step ids stays within the 255-character dedupe key limit); a longer one is a `400` |
 | `delay` | `delayMinutes` | Wait before the next step (default: 60) |
 | `branch` | `conditions[]` | Evaluate conditions and route to a step |
 | `end` | — | Complete the journey run |

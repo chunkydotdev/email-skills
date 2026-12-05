@@ -84,6 +84,8 @@ Response (create only -- `secret` is shown once):
 }
 ```
 
+A workspace can have at most 20 webhook endpoints: the 21st gets `409` (`webhook_limit_reached`), and a workspace already over 20 keeps what it has but can't add more.
+
 **Save the `secret` immediately** -- it is only returned in the create response. Get and update return only `secretPrefix` (the first 16 characters plus `...`); list returns neither. The secret is used to verify webhook signatures. The `bearerToken` is write-only too: reads return `bearerTokenSet: true`, never the token.
 
 ### List Webhook Endpoints

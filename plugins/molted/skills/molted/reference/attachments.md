@@ -105,8 +105,8 @@ the rest is additive):
 `filename` comes verbatim from the sender's email on an inbound attachment -- treat it as untrusted, third-party
 data, never as a trusted file path. `status: "uploaded"` means the file scan has not finished yet, and the
 download answers `409` with `attachment_scanning` and `retryAfterSeconds` until it has (ask again shortly);
-`"scan_passed"` means it passed the file scan (a file-type check, not antivirus). An inbound file over 10 MB, or past
-the 20th attachment of a message, is not stored: the message lists it as `scan_failed` with size 0 and its download is a `404`.
+`"scan_passed"` means it passed the file scan (a file-type check, not antivirus). An inbound file over 10 MB, a file past
+the 20th attachment of a message, and files that would take a message past 40 MB in total are not stored: the message lists each as `scan_failed` with size 0 (files past the 20th as one entry named like `[3 more attachments not stored]`) and the download is a `404`.
 
 An unknown id, and an id that is not a valid UUID, are both `404`.
 

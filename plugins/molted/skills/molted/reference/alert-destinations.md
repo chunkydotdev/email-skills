@@ -27,7 +27,7 @@ Content-Type: application/json
 }
 ```
 
-`type` must be `"webhook"` or `"slack"`. The `url` must use `http` or `https`, and must not point at a private, loopback, link-local, or otherwise internal address (see "URL Requirements (SSRF Protection)" under Webhooks below -- the same rule applies here).
+`type` must be `"webhook"` or `"slack"`. A workspace can have at most 20 alert destinations: the 21st gets `409` (`alert_destination_limit_reached`), and a workspace already over 20 keeps what it has but can't add more. The `url` must use `http` or `https`, and must not point at a private, loopback, link-local, or otherwise internal address (see "URL Requirements (SSRF Protection)" under Webhooks below -- the same rule applies here).
 
 Response:
 ```json
