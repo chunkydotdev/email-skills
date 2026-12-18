@@ -282,6 +282,19 @@ Content-Type: application/json
 
 The response sets a session cookie. Include it in the next request.
 
+Through `mailbox.molted.email`, every sign-up, sign-in and cookie-carrying `POST`, `PUT`, `PATCH` or `DELETE`
+must send `Content-Type: application/json` (with `{}` as the body when there is nothing to send) or an
+`X-Molted-Client: <your client name>` header. A request that sends neither is refused by the mailbox with
+`403 { "error": "json_or_client_header_required", "message": "..." }`, before it reaches the account: it looks like
+a web form, which a page on another site could send. The `molted` CLI sends both already.
+
+Sign-up allows 3 attempts an hour per client address, and a refused attempt (a malformed
+body, a closed gate) uses one like a successful one: get the body right the first time.
+Past the limit it answers `429 { "code": "RATE_LIMITED", "retryAfterSeconds": <seconds> }`
+with the same number in the `Retry-After` header (and `X-Retry-After`). Wait that long; do
+not retry sooner, since every refused retry counts too. Sign-in, password-reset and
+verification-email requests answer the same way after 10 requests in 15 minutes.
+
 Optionally add `"foundVia"` to the body: a short phrase for how you found Molted, such as the
 search or the request that led here (at most 500 characters). Leave out anything personal. It
 is optional and stored with the account; nothing else depends on it.
@@ -378,7 +391,7 @@ Agent-owned tenant:
 }
 ```
 
-**To get Free on an account you signed up, there is one command:** `molted auth login-link --next /app/settings#plan` (`POST /v1/agent/login-token` with `{ "next": "/app/settings#plan" }`). Follow what it returns ([below](#give-your-human-a-link-take-over-claim-or-sign-in)). What it returns depends on the account email ([Sign up](#sign-up)). With your human's own address they get a take-over email. With an address on a reserved domain that has no inbox (example.com, example.net, example.org, `.test`, `.example`, `.invalid`, `.localhost`) or one of your Molted mailboxes, you get a claim link to hand them. An address you made up on a real domain gets the take-over email too, so it reaches a stranger or no one: never sign up with one. Once they are done, `activate-free` succeeds, also with your existing key.
+**To get Free on an account you signed up, there is one command:** `molted auth login-link --next /app/settings#plan` (`POST /v1/agent/login-token` with `{ "next": "/app/settings#plan" }`). Follow what it returns ([below](#give-your-human-a-link-take-over-claim-or-sign-in)). What it returns depends on the account email ([Sign up](#sign-up)). With your human's own address they get a take-over email. With an address on a reserved domain that has no inbox (example.com, example.net, example.org, `.test`, `.example`, `.invalid`, `.localhost`) or one of your Molted mailboxes, you get a claim link to hand them. An address you made up on a real domain gets the take-over email too, so it reaches a stranger or no one: never sign up with one. Once they are done, `activate-free` succeeds, also with your existing key. Calling it again once Free is on is a success too (`{ "plan": "free" }`, nothing changes), so you and your human can both run it.
 
 Human-owned tenant, email not verified yet:
 ```json

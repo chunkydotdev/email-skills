@@ -47,7 +47,7 @@ This changes your from-address to `hello@agent.molted.email`. Creating additiona
 
 Inbound emails are routed based on the **mailbox address**. When someone replies to an email your agent sent, the system matches the `To` address to a mailbox. If you're using the agentic mailbox, create a mailbox with the address you want to receive at.
 
-> **Note:** The `/v1/me/*` endpoints below use session cookie auth (the cookie from sign-up). These are setup actions, not runtime API calls.
+> **Note:** The `/v1/me/*` endpoints below use session cookie auth (the cookie from sign-up). These are setup actions, not runtime API calls. On `mailbox.molted.email`, a `POST`, `PUT`, `PATCH` or `DELETE` with a cookie needs `Content-Type: application/json` or an `X-Molted-Client` header (see [Sign up](#sign-up)), even when it has no body.
 
 ---
 
@@ -80,7 +80,10 @@ Add the DNS records at your registrar, then verify:
 
 ```
 POST /v1/me/domains/dom_abc123/verify
+Content-Type: application/json
 Cookie: <session cookie>
+
+{}
 ```
 
 Other domain endpoints:

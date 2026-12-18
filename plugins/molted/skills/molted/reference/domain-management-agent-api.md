@@ -285,6 +285,8 @@ Response:
 
 Tracking can also be enabled at creation time by passing `openTracking`, `clickTracking`, and/or `trackingSubdomain` to `POST /v1/agent/domains`.
 
+A request that changes nothing returns the domain as it is (`200`) without contacting the mail provider, so repeating it is safe. Two errors are specific to this route. `409 domain_tracking_refused` means the provider refused the change: `providerStatus` is its HTTP status and `providerMessage` its own reason, and sending the same body again will not help. `502 domain_provider_unavailable` means the provider failed or could not be reached: nothing changed, so retry later.
+
 > **Note:** Click tracking rewrites every link in your emails to redirect through your tracking subdomain, which can affect deliverability — leave it off for purely transactional mail unless you need click metrics. A tracking subdomain can be changed but never removed once set, and Resend limits changes to once per 24 hours.
 
 ---
