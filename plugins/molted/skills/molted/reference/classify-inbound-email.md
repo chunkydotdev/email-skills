@@ -96,6 +96,19 @@ never suppresses the contact. A label correction never changes this: it is
 feedback, it neither stops an opt-out from being honoured nor removes a
 suppression.
 
+A low-confidence opt-out from a sender the workspace has never contacted (no
+send to the address, no list subscription or consent record, not in a
+conversation the workspace wrote in) is not held: it is the sender's own footer
+("reply unsubscribe to stop"), so it arrives as ordinary mail with
+`platformLabel: null` and `routingAction: "notify_owner"`. A confident opt-out
+(0.6 or above) is still suppressed at once. For any other sender, the model
+layer can dismiss a low-confidence opt-out the same way when it is confident
+the message does not ask to opt out (never in an auto-reply or other
+machine-generated mail, which stays held); it can never create
+an opt-out or stop a confident one. Both apply to received mail only; the sync
+classify endpoints have no sender history, never call the model, and still
+answer `require_approval`.
+
 In the dashboard, the card for a held opt-out shows the start of the email,
 says "Low confidence" when the classifier was below 0.6, warns when the sender
 is in a conversation with the workspace (they wrote and you replied in the last

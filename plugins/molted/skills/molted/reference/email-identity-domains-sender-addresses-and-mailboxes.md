@@ -166,6 +166,7 @@ Mailbox limits by plan:
 | Free | 3 |
 | Solo | 10 |
 | Team | 50 |
+| Business | 250 |
 | Enterprise | Unlimited |
 
 ---

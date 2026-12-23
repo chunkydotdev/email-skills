@@ -14,6 +14,7 @@ Per-tenant storage quotas by plan:
 | Free | 100 MB | 14 days | 3 | 0 |
 | Solo | 3 GB | 30 days | 10 | 3 |
 | Team | 10 GB | 90 days | 50 | 10 |
+| Business | 50 GB | 180 days | 250 | 50 |
 | Enterprise | Unlimited | 365 days | Unlimited | Unlimited |
 
 Storage usage (body + attachments) is tracked separately and included in the billing status response:

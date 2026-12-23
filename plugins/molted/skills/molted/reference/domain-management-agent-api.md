@@ -64,9 +64,9 @@ When the parent `status` is terminal (`failed` or `verified`), per-record `dnsRe
 
 ### Check One-Click DNS Setup (Domain Connect)
 
-Check if the user's DNS provider supports one-click setup via the [Domain Connect](https://www.domainconnect.org/) protocol. If supported, returns a redirect URL the user can click to configure the DNS records the one-click template covers. Any record it does not cover comes back in `manualRecords`.
+Check if the user's DNS provider supports one-click setup via the [Domain Connect](https://www.domainconnect.org/) protocol. If supported, returns a redirect URL the user can click to approve the DNS records, plus what the link writes (`writes`), what it leaves as it is (`skipped`) and what is still to add by hand (`manualRecords`).
 
-One-click only shows where the DNS provider holds Molted's Domain Connect template at version 2 or newer: Cloudflare does; Vercel holds an older copy (version 1) and GoDaddy holds none, so those get `supported: false`. A Domain Connect provider is not enough on its own.
+One-click only shows where the DNS provider holds Molted's Domain Connect template at version 2 or 3: Cloudflare holds version 2; Vercel holds an older copy (version 1) and GoDaddy holds none, so those get `supported: false`. A Domain Connect provider is not enough on its own. `templateVersion` in the answer says which version the link was built for.
 
 ```
 GET /v1/agent/domains/:domainId/domain-connect
@@ -77,13 +77,28 @@ If supported:
 {
   "supported": true,
   "redirectUrl": "https://dash.cloudflare.com/cdn-cgi/access/domain-connect/v2/domainTemplates/...",
-  "manualRecords": [
-    { "record": "SPF", "type": "CNAME", "name": "rsend.post", "value": "send.forge.rmta.net", "status": "pending" }
-  ]
+  "templateVersion": 3,
+  "writes": [
+    { "group": "send", "type": "TXT", "name": "resend._domainkey.post.example.se", "value": "p=MIGfMA0..." },
+    { "group": "send", "type": "MX", "name": "send.post.example.se", "value": "feedback-smtp.us-east-1.amazonses.com" },
+    { "group": "send", "type": "TXT", "name": "send.post.example.se", "value": "v=spf1 include:amazonses.com ~all" },
+    { "group": "rsend", "type": "CNAME", "name": "rsend.post.example.se", "value": "send.forge.rmta.net" },
+    { "group": "dmarc", "type": "TXT", "name": "_dmarc.post.example.se", "value": "v=DMARC1; p=none; rua=mailto:dmarc@agent.molted.email" }
+  ],
+  "skipped": [
+    { "group": "receive", "code": "mx_exists", "reason": "post.example.se already has an MX record (smtp.google.com). The one-click link leaves it as it is, ...", "records": [ { "record": "Receiving", "type": "MX", "name": "post", "value": "receive.forge.rmta.net", "priority": 10, "status": "pending" } ] }
+  ],
+  "manualRecords": []
 }
 ```
 
-`manualRecords` lists every record the domain has that the one-click setup does not write, in the same shape as in `dnsRecords` (newer domains can have a CNAME on `rsend`). The link does not add them, so tell the user to add each one by hand. Each entry carries its `status`, and one that is already `verified` needs nothing. While the `rsend` record is missing, the domain's status stays `partially_verified`. The list is `[]` when the link covers everything.
+Before the user clicks, tell them what the link does, from these three fields:
+
+- `writes`: every record the link asks the provider to write, by full DNS name, each with its `group` (`send`, `rsend`, `dmarc`, `receive`).
+- `skipped` (template version 3 only, `[]` otherwise): each group the link leaves out, with a `code`, a `reason` written for the user (pass it on as it is), and in `records` the domain's records that stay unwritten because of it. Codes: `dmarc_exists` (the domain has a DMARC record with a stricter policy than `none` or its own report address, kept), `dmarc_inherited` (a parent domain's DMARC record gives it a stricter policy than `none` or already sends reports somewhere, kept, no record added on the subdomain), `name_in_use` (something else is on `_dmarc` or `rsend`, or the domain itself is a CNAME, kept), `mx_exists` (the domain already receives mail elsewhere, kept, Molted does not receive on this domain), `no_inbound_record`, `dns_unchecked` (the name could not be looked up, try again), `not_configured`.
+- `manualRecords`: records the link does not write and that are safe to add by hand, in the same shape as in `dnsRecords`. Tell the user to add each one. Each entry carries its `status`, and one that is already `verified` needs nothing. While one is missing, the domain's status stays `partially_verified`. `[]` when there is nothing to add.
+
+A record inside a `skipped` entry is never in `manualRecords`. Never tell the user to add or replace an MX record on a domain that came back with `mx_exists`: their mail would stop arriving where it does today. If they want Molted to receive mail, suggest a subdomain that has no mail of its own. For `dmarc_exists` and `dmarc_inherited`, the fix is to add the `dmarc.rua` address to the existing record's `rua=` tag, never a second record.
 
 If not supported:
 ```json
@@ -93,11 +108,15 @@ If not supported:
 }
 ```
 
-Other `reason` values: `Domain is already verified`, `Domain Connect is not configured`, `Could not fetch provider settings`; the provider does not have Molted's one-click template, or has an out-of-date copy (below version 2); we could not check whether the provider has the template (the query failed, timed out or was not readable); and `The one-click link is not offered because ...`, which names what the domain's records lack or have in a shape the template cannot write: a missing DKIM, SPF `include`, outbound MX or inbound MX, an SPF that is a CNAME, a DKIM that is not a TXT, a record not on its fixed name (`resend._domainkey`, `send`, the domain itself), or an MX host Molted does not recognise (`inbound-smtp.<region>.amazonaws.com`, `receive.forge.rmta.net` and regional forms like `receive-euw1.forge.rmta.net`). Add the records by hand in each case.
+Other `reason` values: `Domain is already verified`, `Domain Connect is not configured`, `Could not fetch provider settings`; the provider does not have Molted's one-click template, or has an out-of-date copy (below version 2) or a newer one than Molted can call yet (above version 3); we could not check whether the provider has the template (the query failed, timed out or was not readable); and `The one-click link is not offered because ...`, which names what the domain's records lack or have in a shape the template cannot write: a missing DKIM, SPF `include`, outbound MX or inbound MX, an SPF that is a CNAME, a DKIM that is not a TXT, a record not on its fixed name (`resend._domainkey`, `send`, the domain itself), or an MX host Molted does not recognise (`inbound-smtp.<region>.amazonaws.com`, `receive.forge.rmta.net` and regional forms like `receive-euw1.forge.rmta.net`). Add the records by hand in each case.
 
-**What the link writes, and when it is refused.** The provider writes five records: DKIM, SPF and an MX on `send`, a DMARC record (`v=DMARC1; p=none;`) on `_dmarc`, and the inbound MX on the domain itself. Any TXT already on `_dmarc` and any MX already on the domain is replaced, and a provider may not warn first. So before offering the link we look at the domain's DNS and answer `supported: false`, with `existingRecords: true` and a `reason` naming the record, when `_dmarc.<domain>` already has a TXT record or CNAME, when the domain has an MX that is not Molted's inbound host, or when the domain is a subdomain where any parent domain (up to the organisational domain) publishes a DMARC record whose policy for subdomains is `quarantine` or `reject` (a `p=none` record on the subdomain would override it; do not publish one there, add the `dmarc.rua` address to the parent's `rua=` tag). If we cannot look the records up, the answer is also `supported: false`. In every one of these cases add the records by hand, and keep an existing DMARC record: add the `dmarc.rua` address to its `rua=` tag instead of publishing a second record (the `dmarc.ifRecordExists` field says the same).
+**What the link writes, per template version.** With version 3 the records are in four groups and the signed link names the ones it applies: `send` (DKIM on `resend._domainkey`, the SPF record and an MX on `send`; always), `rsend` (the CNAME on `rsend`, when the domain has one and the name is free), `dmarc` (`v=DMARC1; p=none; rua=mailto:<the dmarc.rua address>` on `_dmarc`, only when that adds reporting and changes nothing else, which is when the domain and its parent domains have no DMARC record or only one with a policy of `none` and no report address; such a record on the domain itself is replaced and shown in that write's `replaces`; this also turns on DMARC reports) and `receive` (the inbound MX on the domain itself, only when the domain has no MX of its own). A group that would overwrite something is left out and reported in `skipped`; the link is still offered for the rest. A TXT already on `resend._domainkey` and an MX already on `send` are replaced, nothing else is. A version 3 link is refused outright only when the `send` records are missing or in a shape the template cannot write, or when `send.<domain>` or `resend._domainkey.<domain>` is already a CNAME or could not be looked up (`existingRecords: true`, the `reason` names it).
 
-**Recommended flow:** If `supported` is `true`, send the `redirectUrl` to the user so they can approve DNS changes with a single click. After they approve, call the verify endpoint. If `supported` is `false`, share the DNS records from the domain details and guide the user through manual setup.
+**Version 2, and when it is refused.** With version 2 there are no groups: the provider writes five records, DKIM, SPF and an MX on `send`, a DMARC record (`v=DMARC1; p=none;`, no report address) on `_dmarc`, and the inbound MX on the domain itself, and the CNAME on `rsend` comes back in `manualRecords`. Any TXT already on `_dmarc` and any MX already on the domain would be replaced, and a provider may not warn first. So for a version 2 provider we look at the domain's DNS before offering the link and answer `supported: false`, with `existingRecords: true` and a `reason` naming the record, when `_dmarc.<domain>` already has a TXT record or CNAME, when the domain has an MX that is not Molted's inbound host, or when the domain is a subdomain where any parent domain (up to the organisational domain) publishes a DMARC record whose policy for subdomains is `quarantine` or `reject` (a `p=none` record on the subdomain would override it; do not publish one there, add the `dmarc.rua` address to the parent's `rua=` tag). If we cannot look the records up, the answer is also `supported: false`. In every one of these cases add the sending records by hand, leave an existing MX on the domain alone, and keep an existing DMARC record: add the `dmarc.rua` address to its `rua=` tag instead of publishing a second record (the `dmarc.ifRecordExists` field says the same).
+
+**Recommended flow:** If `supported` is `true`, send the `redirectUrl` to the user together with what it writes and each `skipped` reason, so they approve DNS changes knowing what stays as it is. After they approve, call the verify endpoint. If `supported` is `false`, share the DNS records from the domain details and guide the user through manual setup.
+
+**Workspaces whose domains Molted sets up.** In such a workspace `POST /v1/agent/domains`, the verify and tracking routes and the Domain Connect check answer `409` with `error: "domain_set_up_by_molted"`: nothing is created or changed, and repeating the request will not help. Tell the user to contact support. Listing and reading domains still work.
 
 ### Verify Domain
 
