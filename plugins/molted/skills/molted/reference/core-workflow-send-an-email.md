@@ -122,6 +122,7 @@ Every send is checked against these rules (in order). If any fails, the send is 
 | Cooldown | `cooldown` | Same template sent to same recipient from the same mailbox within 10 minutes (a reply to a message they sent you in the thread is exempt, once per message) |
 | Hourly limit | `hourly_limit_exceeded` | Exceeded hourly send quota |
 | Daily limit | `daily_limit_exceeded` | Exceeded daily send quota |
+| Shared-domain daily cap | `shared_domain_daily_limit_exceeded` | 5,000 sends in a UTC day from the shared sending domain, the same cap on every plan (it only binds a plan whose daily limit is higher). Send from a verified custom domain instead, or wait for the next UTC day |
 | Daily budget | `budget_exceeded` | Daily send quota exceeded |
 | Monthly limit | `monthly_limit_exceeded` | Exceeded monthly send quota |
 | Monthly budget | `monthly_budget_exceeded` | Monthly send quota exceeded |

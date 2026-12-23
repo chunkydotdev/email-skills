@@ -14,6 +14,7 @@ Per-tenant quotas (configurable by plan):
 | Free | 3,000 | 100 (20/day in week 1, 50/day in week 2) | 40 |
 | Solo | 10,000 | 1,000 | 200 |
 | Team | 50,000 | 5,000 | 1,000 |
+| Business | 150,000 | 15,000 | 3,000 |
 | Enterprise | unlimited | unlimited | unlimited |
 
 Plus a negative-signal budget: 50 bounces + complaints per 24h (`negative_signal_budget_exceeded`).

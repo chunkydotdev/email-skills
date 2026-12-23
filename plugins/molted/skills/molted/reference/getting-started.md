@@ -106,7 +106,7 @@ A mailbox-scoped key sees only its own mailboxes (listed, checked, and used for 
 |------|----------------|-------------|
 | `credentials` | The key works; its scopes; the mailboxes it may use | A key with no `send` on any mailbox: ask your human for one (human) |
 | `plan` | Trial, Free or paid, and whether the send path blocks sends (`trial_not_activated`, `subscription_expired`); quota left | Your human activates a plan (human): see below |
-| `holds` | Account pause, send quota exhausted (`monthly_limit_exceeded`, `daily_limit_exceeded`, ...), negative-signal budget; notes an inbound hold (never blocks sending) | A paused account or used-up monthly allowance is your human's; a daily/hourly window resets on its own |
+| `holds` | Account pause, send quota exhausted (`monthly_limit_exceeded`, `daily_limit_exceeded`, `shared_domain_daily_limit_exceeded`, ...), negative-signal budget; notes an inbound hold (never blocks sending) | A paused account or used-up monthly allowance is your human's; a daily/hourly window resets on its own. A pause because the workspace's own bounce or complaint rate got too high names the numbers and `resumeAvailableAt`, and only a person lifts it in the web app |
 | `mailbox` | An active mailbox this key may send from, not paused (manual or reputation) | No mailbox: create one on the shared domain (`POST /v1/agent/mailboxes`) |
 | `sending_domain` | The mailbox's domain: the shared `agent.molted.email` is fine for a first send (`optional`); a custom domain must be verified | DNS records and `POST /v1/agent/domains/:id/verify` |
 | `policy` | What the send path does with a first send, from the mailbox's real autonomy level and rules (sent, held for human approval, or blocked) | Held for approval still counts as ready: it goes out when your human approves |
@@ -364,7 +364,7 @@ Response:
   "sendBlocked": true,
   "hasPaymentMethod": false,
   "actions": ["setup_billing"],
-  "sellablePlans": ["solo", "team"],
+  "sellablePlans": ["solo", "team", "business"],
   "activateFreeBlockedReason": "free_plan_requires_human"
 }
 ```
@@ -383,7 +383,7 @@ Agent-owned tenant:
 {
   "error": "free_plan_requires_human",
   "message": "The Free plan needs a person as the owner. This workspace is agent-owned, so activate-free is refused. Run `molted auth login-link --next /app/settings#plan` (POST /v1/agent/login-token) and follow what it returns...",
-  "plans": ["solo", "team"],
+  "plans": ["solo", "team", "business"],
   "setupLinkRoute": "/v1/billing/setup-link",
   "loginLinkRoute": "/v1/agent/login-token",
   "loginLinkCommand": "molted auth login-link --next /app/settings#plan",
@@ -403,7 +403,7 @@ Verified human owner, disposable email domain:
 {
   "error": "disposable_email_not_allowed",
   "message": "The Free plan needs a real, reachable email address. Use one from a regular provider, or choose a paid plan instead...",
-  "plans": ["solo", "team"],
+  "plans": ["solo", "team", "business"],
   "setupLinkRoute": "/v1/billing/setup-link"
 }
 ```
@@ -431,7 +431,7 @@ Content-Type: application/json
 }
 ```
 
-`plan` is `"solo"` ($19/mo) or `"team"` ($79/mo) and defaults to `"solo"` if omitted (the old names `"starter"` and `"growth"` still work and check out Solo and Team). `successUrl` and `cancelUrl` are optional; omit them and the human lands back on the portal's Settings -> Plan page (`/app/settings#plan`) after completing or canceling the Stripe checkout, which shows the tenant's plan as active (or activating) or confirms nothing was charged. A tenant's first paid plan starts with a **3-day trial** on restricted limits (100 sends in total, 3 mailboxes, 1 custom domain) when billing status says `"trialEligible": true` (a workspace made for a returning address checks out without one); send `"skipTrial": true` to skip the trial and be charged at checkout.
+`plan` is `"solo"` ($19/mo), `"team"` ($79/mo) or `"business"` ($249/mo) and defaults to `"solo"` if omitted (the old names `"starter"` and `"growth"` still work and check out Solo and Team). `successUrl` and `cancelUrl` are optional; omit them and the human lands back on the portal's Settings -> Plan page (`/app/settings#plan`) after completing or canceling the Stripe checkout, which shows the tenant's plan as active (or activating) or confirms nothing was charged. A tenant's first paid plan starts with a **3-day trial** on restricted limits (100 sends in total, 3 mailboxes, 1 custom domain) when billing status says `"trialEligible": true` (a workspace made for a returning address checks out without one); send `"skipTrial": true` to skip the trial and be charged at checkout.
 
 `503` `checkout_unavailable`: this server has no Stripe price configured for the plan, so no payment link can be created. Nothing is wrong with your request and retrying will not help: use Free (when the owner is a verified human) or ask whoever runs the server to configure checkout. An unknown plan name is `400` `invalid_plan`, a different error.
 
@@ -483,17 +483,20 @@ This is a money decision, so it is **human-only by default**: it needs an `admin
 | Free | 3,000 | 100 (new accounts ramp: 20 in week 1, 50 in week 2) | 40 | 3 | 0 | 100 MB | 1,000 | 0 |
 | Solo ($19/mo) | 10,000 | 1,000 | 200 | 10 | 3 | 3 GB | 5,000 | 50 |
 | Team ($79/mo) | 50,000 | 5,000 | 1,000 | 50 | 10 | 10 GB | 25,000 | 300 |
+| Business ($249/mo) | 150,000 | 15,000 | 3,000 | 250 | 50 | 50 GB | 75,000 | 1,000 |
 | Enterprise | Unlimited | Unlimited | Unlimited | Unlimited | Unlimited | Unlimited | Unlimited | Unlimited |
 
-`limits` in the billing status response carries every column above (`monthlyInboundLimit` and `monthlyHumanizerLimit` for the last two), plus `teamInvites`: whether the plan lets a person invite people into the workspace (Solo, Team and Enterprise, and a paid plan's trial; not Free, the pre-payment trial or an expired plan). Inviting people is done by a person in the portal, never by an agent.
+The daily column counts every send, but at most 5,000 a day can go from the shared sending domain on any plan (see **Shared-domain cap** under Check Budget), so on Business the part of the 15,000 above 5,000 goes from a verified custom domain.
 
-**Inbound allowance (#1469):** received email counts toward Inbound/mo, never toward the send limits. Quarantined mail (spam, phishing, malware, injection) never counts. Inbound is never rejected: past the allowance, Solo and Team keep delivering and bill inbound overage (about $0.50 per 1,000); Free (and the pre-payment trial state) store it but hold it from agents until next month, or until the account moves to a paid plan (released at once; a paid plan's 3-day trial holds past its 300 until the trial ends); expired accounts (plan ended, or a payment grace period ran out) store all new inbound but hold it until the account pays (checkout, or a paid invoice ending a grace period) or support sets a plan: released at once; Free is not a way back from expired, never at a month rollover, and the owner gets one "N emails are waiting" email a month. While held: `GET /v1/inbound` lists it with `inbound_quota_held: true`, a placeholder body and `subject`/`from_name`/`reply_to` null; its attachments aren't listed and download is 403 `inbound_quota_held`; raw MIME 403 `inbound_quota_held`; get_context shows no subject; a thread it started stays out of the thread list, and further mail from the same sender joins that thread instead of opening new ones, so the conversation stays in one thread after the release; a manual release or reject returns 409 `inbound_quota_held`. On release, the thread shows up as new mail and `inbound.released` fires (not when a quarantine or spam verdict keeps the thread held for a person to review: it stays out of your list and no event fires) (SSE and customer webhooks: `{ messageId, threadId, threadMessageId, mailboxId, reason: "inbound_quota" }`). Upgrading from Free has no trial. On Solo/Team the owner also gets one email a month at twice the allowance. Billing status has `inbound: { allowance, used, remaining, overAllowance, overage, held, heldReason: "over_allowance" | "paid_trial" | "plan_expired" | null, overAllowanceBehavior: "overage" | "hold" | "deliver", overagePricePer1kCents, warning }` (`warning`: `inbound_allowance_used_hold`, `inbound_allowance_used_overage` or `inbound_plan_expired_hold`), and `GET /v1/agent/budget` has `inbound: { used, limit, remaining, held, heldReason, overAllowanceBehavior }`.
+`limits` in the billing status response carries every column above (`monthlyInboundLimit` and `monthlyHumanizerLimit` for the last two), plus `teamInvites`: whether the plan lets a person invite people into the workspace (Solo, Team, Business and Enterprise, and a paid plan's trial; not Free, the pre-payment trial or an expired plan). Inviting people is done by a person in the portal, never by an agent.
 
-**Free is for people, paid plans for agents.** A tenant an agent created (CLI or API signup) can't activate Free; buy Solo or Team with `POST /v1/billing/setup-link` and hand the returned checkout `url` to a person. Nothing is charged until someone completes the checkout.
+**Inbound allowance (#1469):** received email counts toward Inbound/mo, never toward the send limits. Quarantined mail (spam, phishing, malware, injection) never counts. Inbound is never rejected: past the allowance, Solo, Team and Business keep delivering and bill inbound overage (about $0.50 per 1,000); Free (and the pre-payment trial state) store it but hold it from agents until next month, or until the account moves to a paid plan (released at once; a paid plan's 3-day trial holds past its 300 until the trial ends); expired accounts (plan ended, or a payment grace period ran out) store all new inbound but hold it until the account pays (checkout, or a paid invoice ending a grace period) or support sets a plan: released at once; Free is not a way back from expired, never at a month rollover, and the owner gets one "N emails are waiting" email a month. While held: `GET /v1/inbound` lists it with `inbound_quota_held: true`, a placeholder body and `subject`/`from_name`/`reply_to` null; its attachments aren't listed and download is 403 `inbound_quota_held`; raw MIME 403 `inbound_quota_held`; get_context shows no subject; a thread it started stays out of the thread list, and further mail from the same sender joins that thread instead of opening new ones, so the conversation stays in one thread after the release; a manual release or reject returns 409 `inbound_quota_held`. On release, the thread shows up as new mail and `inbound.released` fires (not when a quarantine or spam verdict keeps the thread held for a person to review: it stays out of your list and no event fires) (SSE and customer webhooks: `{ messageId, threadId, threadMessageId, mailboxId, reason: "inbound_quota" }`). Upgrading from Free has no trial. On Solo/Team the owner also gets one email a month at twice the allowance. Billing status has `inbound: { allowance, used, remaining, overAllowance, overage, held, heldReason: "over_allowance" | "paid_trial" | "plan_expired" | null, overAllowanceBehavior: "overage" | "hold" | "deliver", overagePricePer1kCents, warning }` (`warning`: `inbound_allowance_used_hold`, `inbound_allowance_used_overage` or `inbound_plan_expired_hold`), and `GET /v1/agent/budget` has `inbound: { used, limit, remaining, held, heldReason, overAllowanceBehavior }`.
 
-Sends past the monthly allowance on Solo and Team (once the trial is over) keep going as overage, billed at about $1.50 per 1,000 on the next invoice, up to twice the allowance; past that a send is refused with `overage_cap_exceeded`. The daily and hourly limits still apply. Free and a paid plan's trial have no send overage: their monthly send allowance is a hard stop (`monthly_limit_exceeded`).
+**Free is for people, paid plans for agents.** A tenant an agent created (CLI or API signup) can't activate Free; buy a paid plan (Solo, Team or Business) with `POST /v1/billing/setup-link` and hand the returned checkout `url` to a person. Nothing is charged until someone completes the checkout.
 
-Humanizer rewrites past the allowance on Solo and Team use credits at $0.02 each, capped at twice the allowance a month and billed on the next invoice (a trial and a plan set by Molted support get no credits; Free has no humanizer). `humanizer` in billing status is null if it couldn't be read. Past the cap the email still sends, un-rewritten. Billing status has a `humanizer` block: `allowance`, `cap`, `used`, `remaining`, `creditsUsed`, `creditsEligible`, `creditPriceCents`, `enabled`, `warning`.
+Sends past the monthly allowance on Solo, Team and Business (once the trial is over) keep going as overage, billed at about $1.50 per 1,000 on the next invoice, up to twice the allowance; past that a send is refused with `overage_cap_exceeded`. The daily and hourly limits still apply. Free and a paid plan's trial have no send overage: their monthly send allowance is a hard stop (`monthly_limit_exceeded`).
+
+Humanizer rewrites past the allowance on Solo, Team and Business use credits at $0.02 each, capped at twice the allowance a month and billed on the next invoice (a trial and a plan set by Molted support get no credits; Free has no humanizer). `humanizer` in billing status is null if it couldn't be read. Past the cap the email still sends, un-rewritten. Billing status has a `humanizer` block: `allowance`, `cap`, `used`, `remaining`, `creditsUsed`, `creditsEligible`, `creditPriceCents`, `enabled`, `warning`.
 
 ### Give your human a link: take over, claim, or sign in
 
